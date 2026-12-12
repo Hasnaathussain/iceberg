@@ -19,6 +19,7 @@
 package org.apache.iceberg.spark.source;
 
 import java.io.Serializable;
+import java.util.Map;
 import org.apache.iceberg.ScanTask;
 import org.apache.iceberg.ScanTaskGroup;
 import org.apache.iceberg.Schema;
@@ -40,6 +41,7 @@ class SparkInputPartition implements InputPartition, HasPartitionKey, Serializab
   private final boolean caseSensitive;
   private final transient String[] preferredLocations;
   private final boolean cacheDeleteFilesOnExecutors;
+  private final Map<String, String> parquetReadProperties;
 
   private transient Schema projection = null;
 
@@ -51,7 +53,8 @@ class SparkInputPartition implements InputPartition, HasPartitionKey, Serializab
       String projectionString,
       boolean caseSensitive,
       String[] preferredLocations,
-      boolean cacheDeleteFilesOnExecutors) {
+      boolean cacheDeleteFilesOnExecutors,
+      Map<String, String> parquetReadProperties) {
     this.groupingKeyType = groupingKeyType;
     this.taskGroup = taskGroup;
     this.tableBroadcast = tableBroadcast;
@@ -60,6 +63,7 @@ class SparkInputPartition implements InputPartition, HasPartitionKey, Serializab
     this.caseSensitive = caseSensitive;
     this.preferredLocations = preferredLocations;
     this.cacheDeleteFilesOnExecutors = cacheDeleteFilesOnExecutors;
+    this.parquetReadProperties = parquetReadProperties;
   }
 
   @Override
@@ -95,6 +99,10 @@ class SparkInputPartition implements InputPartition, HasPartitionKey, Serializab
 
   public boolean cacheDeleteFilesOnExecutors() {
     return cacheDeleteFilesOnExecutors;
+  }
+
+  Map<String, String> parquetReadProperties() {
+    return parquetReadProperties;
   }
 
   public Schema projection() {

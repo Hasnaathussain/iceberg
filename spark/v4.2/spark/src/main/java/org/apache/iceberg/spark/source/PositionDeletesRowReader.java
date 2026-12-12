@@ -47,7 +47,8 @@ class PositionDeletesRowReader extends BaseRowReader<PositionDeletesScanTask>
         partition.taskGroup(),
         partition.projection(),
         partition.isCaseSensitive(),
-        partition.cacheDeleteFilesOnExecutors());
+        partition.cacheDeleteFilesOnExecutors(),
+        partition.parquetReadProperties());
   }
 
   PositionDeletesRowReader(
@@ -57,7 +58,32 @@ class PositionDeletesRowReader extends BaseRowReader<PositionDeletesScanTask>
       Schema expectedSchema,
       boolean caseSensitive,
       boolean cacheDeleteFilesOnExecutors) {
-    super(table, fileIO, taskGroup, expectedSchema, caseSensitive, cacheDeleteFilesOnExecutors);
+    this(
+        table,
+        fileIO,
+        taskGroup,
+        expectedSchema,
+        caseSensitive,
+        cacheDeleteFilesOnExecutors,
+        Map.of());
+  }
+
+  private PositionDeletesRowReader(
+      Table table,
+      FileIO fileIO,
+      ScanTaskGroup<PositionDeletesScanTask> taskGroup,
+      Schema expectedSchema,
+      boolean caseSensitive,
+      boolean cacheDeleteFilesOnExecutors,
+      Map<String, String> parquetReadProperties) {
+    super(
+        table,
+        fileIO,
+        taskGroup,
+        expectedSchema,
+        caseSensitive,
+        cacheDeleteFilesOnExecutors,
+        parquetReadProperties);
 
     int numSplits = taskGroup.tasks().size();
     LOG.debug("Reading {} position delete file split(s) for table {}", numSplits, table.name());

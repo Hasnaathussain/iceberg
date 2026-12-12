@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 import org.apache.iceberg.ContentFile;
 import org.apache.iceberg.ContentScanTask;
 import org.apache.iceberg.DeleteFile;
+import org.apache.iceberg.FileFormat;
 import org.apache.iceberg.MetadataColumns;
 import org.apache.iceberg.Partitioning;
 import org.apache.iceberg.ScanTask;
@@ -44,6 +45,8 @@ import org.apache.iceberg.data.DeleteLoader;
 import org.apache.iceberg.deletes.DeleteCounter;
 import org.apache.iceberg.encryption.EncryptingFileIO;
 import org.apache.iceberg.encryption.InputFilesDecryptor;
+import org.apache.iceberg.formats.FormatModelRegistry;
+import org.apache.iceberg.formats.ReadBuilder;
 import org.apache.iceberg.io.CloseableIterator;
 import org.apache.iceberg.io.FileIO;
 import org.apache.iceberg.io.InputFile;
@@ -76,6 +79,7 @@ abstract class BaseReader<T, TaskT extends ScanTask> implements Closeable {
   private final Iterator<TaskT> tasks;
   private final DeleteCounter counter;
   private final boolean cacheDeleteFilesOnExecutors;
+  private final Map<String, String> parquetReadProperties;
   // nanos, not millis: a single split can be read in well under a millisecond
   private long scanDurationNanos = 0L;
 
@@ -91,6 +95,24 @@ abstract class BaseReader<T, TaskT extends ScanTask> implements Closeable {
       Schema expectedSchema,
       boolean caseSensitive,
       boolean cacheDeleteFilesOnExecutors) {
+    this(
+        table,
+        fileIO,
+        taskGroup,
+        expectedSchema,
+        caseSensitive,
+        cacheDeleteFilesOnExecutors,
+        Map.of());
+  }
+
+  BaseReader(
+      Table table,
+      FileIO fileIO,
+      ScanTaskGroup<TaskT> taskGroup,
+      Schema expectedSchema,
+      boolean caseSensitive,
+      boolean cacheDeleteFilesOnExecutors,
+      Map<String, String> parquetReadProperties) {
     this.table = table;
     this.tasks = taskGroup.tasks().iterator();
     this.currentIterator = CloseableIterator.empty();
@@ -101,12 +123,23 @@ abstract class BaseReader<T, TaskT extends ScanTask> implements Closeable {
         nameMappingString != null ? NameMappingParser.fromJson(nameMappingString) : null;
     this.counter = new DeleteCounter();
     this.cacheDeleteFilesOnExecutors = cacheDeleteFilesOnExecutors;
+    this.parquetReadProperties = parquetReadProperties;
     this.inputFilesDecryptor =
         InputFilesDecryptor.fromTasks(
             taskGroup.tasks(), EncryptingFileIO.combine(fileIO, table.encryption()));
   }
 
   protected abstract CloseableIterator<T> open(TaskT task);
+
+  protected <R> ReadBuilder<R, ?> newReadBuilder(
+      FileFormat format, Class<R> recordType, InputFile inputFile) {
+    return FormatModelRegistry.readBuilder(format, recordType, inputFile)
+        .setAll(propertiesFor(format));
+  }
+
+  private Map<String, String> propertiesFor(FileFormat format) {
+    return format == FileFormat.PARQUET ? parquetReadProperties : Map.of();
+  }
 
   protected Schema expectedSchema() {
     return expectedSchema;
@@ -228,18 +261,20 @@ abstract class BaseReader<T, TaskT extends ScanTask> implements Closeable {
 
     @Override
     protected DeleteLoader newDeleteLoader() {
-      if (cacheDeleteFilesOnExecutors) {
-        return new CachingDeleteLoader(this::loadInputFile);
-      }
-      return new BaseDeleteLoader(this::loadInputFile);
+      return new SparkDeleteLoader(this::loadInputFile);
     }
 
-    private class CachingDeleteLoader extends BaseDeleteLoader {
+    private class SparkDeleteLoader extends BaseDeleteLoader {
       private final SparkExecutorCache cache;
 
-      CachingDeleteLoader(Function<DeleteFile, InputFile> loadInputFile) {
+      SparkDeleteLoader(Function<DeleteFile, InputFile> loadInputFile) {
         super(loadInputFile);
-        this.cache = SparkExecutorCache.getOrCreate();
+        this.cache = cacheDeleteFilesOnExecutors ? SparkExecutorCache.getOrCreate() : null;
+      }
+
+      @Override
+      protected Map<String, String> readProperties(FileFormat format) {
+        return propertiesFor(format);
       }
 
       @Override

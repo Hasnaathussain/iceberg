@@ -300,7 +300,7 @@ public class SparkCatalog extends BaseCatalog implements SparkSupportsLoadContex
               .withLocation(properties.get("location"))
               .withProperties(Spark3Util.rebuildCreateProperties(properties))
               .create();
-      return new SparkTable(icebergTable);
+      return new SparkTable(icebergTable, catalogName);
     } catch (AlreadyExistsException e) {
       throw new TableAlreadyExistsException(ident);
     }
@@ -428,7 +428,7 @@ public class SparkCatalog extends BaseCatalog implements SparkSupportsLoadContex
       org.apache.iceberg.Table table = icebergCatalog.loadTable(buildIdentifier(ident));
       commitChanges(
           table, setLocation, setSnapshotId, pickSnapshotId, propertyChanges, schemaChanges);
-      return new SparkTable(table);
+      return new SparkTable(table, catalogName);
     } catch (org.apache.iceberg.exceptions.NoSuchTableException e) {
       throw new NoSuchTableException(ident);
     }
@@ -1056,7 +1056,7 @@ public class SparkCatalog extends BaseCatalog implements SparkSupportsLoadContex
 
     try {
       org.apache.iceberg.Table table = icebergCatalog.loadTable(buildIdentifier(ident), context);
-      return SparkTable.create(table, timeTravel);
+      return SparkTable.create(table, timeTravel, catalogName);
 
     } catch (org.apache.iceberg.exceptions.NoSuchTableException e) {
       if (ident.namespace().length == 0) {
@@ -1080,13 +1080,13 @@ public class SparkCatalog extends BaseCatalog implements SparkSupportsLoadContex
 
       if (ident.name().equalsIgnoreCase(SparkChangelogTable.TABLE_NAME)) {
         Preconditions.checkArgument(timeTravel == null, "Can't time travel in changelog");
-        return new SparkChangelogTable(table);
+        return new SparkChangelogTable(table, catalogName);
       }
 
       Matcher branch = BRANCH.matcher(ident.name());
       if (branch.matches()) {
         Preconditions.checkArgument(timeTravel == null, "Can't time travel in branch");
-        return SparkTable.create(table, branch.group(1));
+        return SparkTable.create(table, branch.group(1), catalogName);
       }
 
       TimeTravel timeTravelSelector = parseTimeTravelSelector(ident.name());
@@ -1094,7 +1094,7 @@ public class SparkCatalog extends BaseCatalog implements SparkSupportsLoadContex
         Preconditions.checkArgument(
             timeTravel == null,
             "Can't time travel using selector and Spark time travel spec at the same time");
-        return SparkTable.create(table, timeTravelSelector);
+        return SparkTable.create(table, timeTravelSelector, catalogName);
       }
 
       // the name wasn't a valid snapshot selector and did not point to the changelog
@@ -1165,14 +1165,14 @@ public class SparkCatalog extends BaseCatalog implements SparkSupportsLoadContex
     if (isChangelog) {
       Preconditions.checkArgument(branch == null, "Cannot specify branch for changelogs");
       Preconditions.checkArgument(effectiveTimeTravel == null, "Cannot time travel in changelogs");
-      return new SparkChangelogTable(table);
+      return new SparkChangelogTable(table, catalogName);
 
     } else if (branch != null) {
       Preconditions.checkArgument(effectiveTimeTravel == null, "Cannot time travel in branch");
-      return SparkTable.create(table, branch);
+      return SparkTable.create(table, branch, catalogName);
 
     } else {
-      return SparkTable.create(table, effectiveTimeTravel);
+      return SparkTable.create(table, effectiveTimeTravel, catalogName);
     }
   }
 

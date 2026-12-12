@@ -20,6 +20,7 @@ package org.apache.iceberg.data;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
@@ -94,6 +95,11 @@ public class BaseDeleteLoader implements DeleteLoader {
    */
   protected <V> V getOrLoad(String key, Supplier<V> valueSupplier, long valueSize) {
     throw new UnsupportedOperationException(getClass().getName() + " does not support caching");
+  }
+
+  /** Returns the read properties to apply when opening delete files in the given format. */
+  protected Map<String, String> readProperties(FileFormat format) {
+    return Map.of();
   }
 
   @Override
@@ -225,7 +231,8 @@ public class BaseDeleteLoader implements DeleteLoader {
     InputFile inputFile = loadInputFile.apply(deleteFile);
 
     ReadBuilder<Record, ?> builder =
-        FormatModelRegistry.readBuilder(format, Record.class, inputFile);
+        FormatModelRegistry.readBuilder(format, Record.class, inputFile)
+            .setAll(readProperties(format));
     return builder.project(projection).reuseContainers().filter(filter).build();
   }
 

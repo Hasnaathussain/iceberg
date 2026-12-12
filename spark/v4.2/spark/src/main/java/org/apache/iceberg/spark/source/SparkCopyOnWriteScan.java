@@ -143,7 +143,8 @@ class SparkCopyOnWriteScan extends SparkPartitioningAwareScan<FileScanTask>
         readSchema(),
         filtersDesc(),
         partitionPredicates(),
-        filteredLocations);
+        filteredLocations,
+        parquetReadProperties());
   }
 
   @Override

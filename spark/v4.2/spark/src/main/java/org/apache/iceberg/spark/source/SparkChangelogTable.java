@@ -40,10 +40,16 @@ public class SparkChangelogTable extends SparkChangelogBase
       ImmutableSet.of(TableCapability.BATCH_READ);
 
   private final Schema schema;
+  private final String catalogName;
 
   public SparkChangelogTable(Table table) {
+    this(table, null);
+  }
+
+  public SparkChangelogTable(Table table, String catalogName) {
     super(table);
     this.schema = ChangelogUtil.changelogSchema(table.schema());
+    this.catalogName = catalogName;
   }
 
   @Override
@@ -63,7 +69,7 @@ public class SparkChangelogTable extends SparkChangelogBase
 
   @Override
   public ScanBuilder newScanBuilder(CaseInsensitiveStringMap options) {
-    return new SparkChangelogScanBuilder(spark(), table(), schema, options);
+    return new SparkChangelogScanBuilder(spark(), table(), schema, options, catalogName);
   }
 
   @Override

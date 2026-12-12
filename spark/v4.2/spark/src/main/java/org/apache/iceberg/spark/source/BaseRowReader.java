@@ -25,7 +25,6 @@ import org.apache.iceberg.ScanTaskGroup;
 import org.apache.iceberg.Schema;
 import org.apache.iceberg.Table;
 import org.apache.iceberg.expressions.Expression;
-import org.apache.iceberg.formats.FormatModelRegistry;
 import org.apache.iceberg.formats.ReadBuilder;
 import org.apache.iceberg.io.CloseableIterable;
 import org.apache.iceberg.io.FileIO;
@@ -39,8 +38,16 @@ abstract class BaseRowReader<T extends ScanTask> extends BaseReader<InternalRow,
       ScanTaskGroup<T> taskGroup,
       Schema expectedSchema,
       boolean caseSensitive,
-      boolean cacheDeleteFilesOnExecutors) {
-    super(table, fileIO, taskGroup, expectedSchema, caseSensitive, cacheDeleteFilesOnExecutors);
+      boolean cacheDeleteFilesOnExecutors,
+      Map<String, String> parquetReadProperties) {
+    super(
+        table,
+        fileIO,
+        taskGroup,
+        expectedSchema,
+        caseSensitive,
+        cacheDeleteFilesOnExecutors,
+        parquetReadProperties);
   }
 
   protected CloseableIterable<InternalRow> newIterable(
@@ -51,8 +58,7 @@ abstract class BaseRowReader<T extends ScanTask> extends BaseReader<InternalRow,
       Expression residual,
       Schema projection,
       Map<Integer, ?> idToConstant) {
-    ReadBuilder<InternalRow, ?> reader =
-        FormatModelRegistry.readBuilder(format, InternalRow.class, file);
+    ReadBuilder<InternalRow, ?> reader = newReadBuilder(format, InternalRow.class, file);
     return reader
         .project(projection)
         .idToConstant(idToConstant)

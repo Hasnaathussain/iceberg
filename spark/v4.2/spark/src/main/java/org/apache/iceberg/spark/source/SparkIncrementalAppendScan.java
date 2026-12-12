@@ -69,7 +69,8 @@ class SparkIncrementalAppendScan extends SparkRuntimeFilterableScan {
         readSchema(),
         filtersDesc(),
         partitionPredicates(),
-        runtimeFiltersDesc());
+        runtimeFiltersDesc(),
+        parquetReadProperties());
   }
 
   @Override

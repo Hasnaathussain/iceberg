@@ -83,7 +83,8 @@ class SparkBatchQueryScan extends SparkRuntimeFilterableScan {
         readSchema(),
         filtersDesc(),
         partitionPredicates(),
-        runtimeFiltersDesc());
+        runtimeFiltersDesc(),
+        parquetReadProperties());
   }
 
   @Override

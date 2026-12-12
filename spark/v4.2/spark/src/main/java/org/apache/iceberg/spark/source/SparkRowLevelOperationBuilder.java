@@ -48,6 +48,7 @@ class SparkRowLevelOperationBuilder implements RowLevelOperationBuilder {
   private final Table table;
   private final Snapshot snapshot;
   private final String branch;
+  private final String catalogName;
   private final RowLevelOperationInfo info;
   private final RowLevelOperationMode mode;
   private final IsolationLevel isolationLevel;
@@ -57,11 +58,13 @@ class SparkRowLevelOperationBuilder implements RowLevelOperationBuilder {
       Table table,
       Snapshot snapshot,
       String branch,
-      RowLevelOperationInfo info) {
+      RowLevelOperationInfo info,
+      String catalogName) {
     this.spark = spark;
     this.table = table;
     this.snapshot = snapshot;
     this.branch = branch;
+    this.catalogName = catalogName;
     this.info = info;
     this.mode = mode(table.properties(), info.command());
     this.isolationLevel = isolationLevel(table.properties(), info.command());
@@ -71,9 +74,11 @@ class SparkRowLevelOperationBuilder implements RowLevelOperationBuilder {
   public RowLevelOperation build() {
     return switch (mode) {
       case COPY_ON_WRITE ->
-          new SparkCopyOnWriteOperation(spark, table, snapshot, branch, info, isolationLevel);
+          new SparkCopyOnWriteOperation(
+              spark, table, snapshot, branch, info, isolationLevel, catalogName);
       case MERGE_ON_READ ->
-          new SparkPositionDeltaOperation(spark, table, snapshot, branch, info, isolationLevel);
+          new SparkPositionDeltaOperation(
+              spark, table, snapshot, branch, info, isolationLevel, catalogName);
     };
   }
 

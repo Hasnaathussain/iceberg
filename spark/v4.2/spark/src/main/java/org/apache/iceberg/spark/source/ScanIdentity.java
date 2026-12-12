@@ -19,6 +19,7 @@
 package org.apache.iceberg.spark.source;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.apache.iceberg.Snapshot;
@@ -43,7 +44,8 @@ sealed interface ScanIdentity {
       StructType readSchema,
       String filtersDesc,
       List<PartitionPredicate> partitionPredicates,
-      String runtimeFiltersDesc)
+      String runtimeFiltersDesc,
+      Map<String, String> parquetReadProperties)
       implements ScanIdentity {
     public BatchQuery {
       partitionPredicates = ImmutableList.copyOf(partitionPredicates);
@@ -58,7 +60,8 @@ sealed interface ScanIdentity {
       StructType readSchema,
       String filtersDesc,
       List<PartitionPredicate> partitionPredicates,
-      Set<String> filteredLocations)
+      Set<String> filteredLocations,
+      Map<String, String> parquetReadProperties)
       implements ScanIdentity {
     public CopyOnWrite {
       partitionPredicates = ImmutableList.copyOf(partitionPredicates);
@@ -73,7 +76,8 @@ sealed interface ScanIdentity {
       StructType readSchema,
       String filtersDesc,
       List<PartitionPredicate> partitionPredicates,
-      String runtimeFiltersDesc)
+      String runtimeFiltersDesc,
+      Map<String, String> parquetReadProperties)
       implements ScanIdentity {
     public IncrementalAppend {
       partitionPredicates = ImmutableList.copyOf(partitionPredicates);
@@ -87,7 +91,8 @@ sealed interface ScanIdentity {
       StructType readSchema,
       long splitSize,
       int splitLookback,
-      long openFileCost)
+      long openFileCost,
+      Map<String, String> parquetReadProperties)
       implements ScanIdentity {}
 
   record Changelog(
@@ -96,6 +101,7 @@ sealed interface ScanIdentity {
       StructType readSchema,
       String filtersDesc,
       Long startSnapshotId,
-      Long endSnapshotId)
+      Long endSnapshotId,
+      Map<String, String> parquetReadProperties)
       implements ScanIdentity {}
 }

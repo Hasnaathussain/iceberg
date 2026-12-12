@@ -104,43 +104,56 @@ public class SparkTable extends BaseSparkTable
   private final Snapshot snapshot; // always set unless table is empty
   private final String branch; // set if table is loaded for specific branch
   private final TimeTravel timeTravel; // set if table is loaded for time travel
+  private final String catalogName;
   private final Set<TableCapability> capabilities;
 
   public SparkTable(Table table) {
-    this(table, null /* main branch */);
+    this(table, null);
   }
 
-  private SparkTable(Table table, String branch) {
+  public SparkTable(Table table, String catalogName) {
+    this(table, null /* main branch */, catalogName);
+  }
+
+  private SparkTable(Table table, String branch, String catalogName) {
     this(
         table,
         table.schema(),
         determineLatestSnapshot(table, branch),
         branch,
-        null /* no time travel */);
+        null /* no time travel */,
+        catalogName);
   }
 
-  private SparkTable(Table table, long snapshotId, TimeTravel timeTravel) {
+  private SparkTable(Table table, long snapshotId, TimeTravel timeTravel, String catalogName) {
     this(
         table,
         SnapshotUtil.schemaFor(table, snapshotId),
         table.snapshot(snapshotId),
         null /* main branch */,
-        timeTravel);
+        timeTravel,
+        catalogName);
   }
 
   private SparkTable(
-      Table table, Schema schema, Snapshot snapshot, String branch, TimeTravel timeTravel) {
+      Table table,
+      Schema schema,
+      Snapshot snapshot,
+      String branch,
+      TimeTravel timeTravel,
+      String catalogName) {
     super(table, schema);
     this.schema = schema;
     this.schemaEvolution = new SparkSchemaEvolution(table, schema);
     this.snapshot = snapshot;
     this.branch = branch;
     this.timeTravel = timeTravel;
+    this.catalogName = catalogName;
     this.capabilities = computeCapabilities(table);
   }
 
   public SparkTable copyWithBranch(String newBranch) {
-    return new SparkTable(table(), newBranch);
+    return new SparkTable(table(), newBranch, catalogName);
   }
 
   /** Returns the Iceberg schema pinned when this table was loaded. */
@@ -197,7 +210,8 @@ public class SparkTable extends BaseSparkTable
 
   @Override
   public ScanBuilder newScanBuilder(CaseInsensitiveStringMap options) {
-    return new SparkScanBuilder(spark(), table(), schema, snapshot, branch, timeTravel, options);
+    return new SparkScanBuilder(
+        spark(), table(), schema, snapshot, branch, timeTravel, options, catalogName);
   }
 
   @Override
@@ -209,7 +223,7 @@ public class SparkTable extends BaseSparkTable
   @Override
   public RowLevelOperationBuilder newRowLevelOperationBuilder(RowLevelOperationInfo info) {
     Preconditions.checkArgument(timeTravel == null, "Cannot modify table with time travel");
-    return new SparkRowLevelOperationBuilder(spark(), table(), snapshot, branch, info);
+    return new SparkRowLevelOperationBuilder(spark(), table(), snapshot, branch, info, catalogName);
   }
 
   @Override
@@ -332,28 +346,37 @@ public class SparkTable extends BaseSparkTable
   }
 
   public static SparkTable create(Table table, String branch) {
+    return create(table, branch, null);
+  }
+
+  public static SparkTable create(Table table, String branch, String catalogName) {
     ValidationException.check(
         branch == null || SnapshotRef.MAIN_BRANCH.equals(branch) || table.snapshot(branch) != null,
         "Cannot use branch (does not exist): %s",
         branch);
-    return new SparkTable(table, branch);
+    return new SparkTable(table, branch, catalogName);
   }
 
   public static SparkTable create(Table table, TimeTravel timeTravel) {
+    return create(table, timeTravel, null);
+  }
+
+  public static SparkTable create(Table table, TimeTravel timeTravel, String catalogName) {
     if (timeTravel == null) {
-      return new SparkTable(table);
+      return new SparkTable(table, catalogName);
     } else if (timeTravel instanceof AsOfVersion asOfVersion) {
-      return createWithVersion(table, asOfVersion);
+      return createWithVersion(table, asOfVersion, catalogName);
     } else if (timeTravel instanceof AsOfTimestamp asOfTimestamp) {
-      return createWithTimestamp(table, asOfTimestamp);
+      return createWithTimestamp(table, asOfTimestamp, catalogName);
     } else {
       throw new IllegalArgumentException("Unknown time travel: " + timeTravel);
     }
   }
 
-  private static SparkTable createWithVersion(Table table, AsOfVersion timeTravel) {
+  private static SparkTable createWithVersion(
+      Table table, AsOfVersion timeTravel, String catalogName) {
     if (timeTravel.isSnapshotId()) {
-      return new SparkTable(table, Long.parseLong(timeTravel.version()), timeTravel);
+      return new SparkTable(table, Long.parseLong(timeTravel.version()), timeTravel, catalogName);
     } else {
       SnapshotRef ref = table.refs().get(timeTravel.version());
       Preconditions.checkArgument(
@@ -361,18 +384,19 @@ public class SparkTable extends BaseSparkTable
           "Cannot find matching snapshot ID or reference name for version %s",
           timeTravel.version());
       if (ref.isBranch()) {
-        return new SparkTable(table, timeTravel.version());
+        return new SparkTable(table, timeTravel.version(), catalogName);
       } else {
-        return new SparkTable(table, ref.snapshotId(), timeTravel);
+        return new SparkTable(table, ref.snapshotId(), timeTravel, catalogName);
       }
     }
   }
 
   // Iceberg uses milliseconds for snapshot timestamps
-  private static SparkTable createWithTimestamp(Table table, AsOfTimestamp timeTravel) {
+  private static SparkTable createWithTimestamp(
+      Table table, AsOfTimestamp timeTravel, String catalogName) {
     long timestampMillis = timeTravel.timestampMillis();
     long snapshotId = SnapshotUtil.snapshotIdAsOfTime(table, timestampMillis);
-    return new SparkTable(table, snapshotId, timeTravel);
+    return new SparkTable(table, snapshotId, timeTravel, catalogName);
   }
 
   private static Set<TableCapability> computeCapabilities(Table table) {

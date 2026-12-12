@@ -50,8 +50,12 @@ public class SparkChangelogScanBuilder extends BaseSparkScanBuilder
           MetadataColumns.COMMIT_SNAPSHOT_ID.name());
 
   SparkChangelogScanBuilder(
-      SparkSession spark, Table table, Schema schema, CaseInsensitiveStringMap options) {
-    super(spark, table, schema, options);
+      SparkSession spark,
+      Table table,
+      Schema schema,
+      CaseInsensitiveStringMap options,
+      String catalogName) {
+    super(spark, table, schema, options, catalogName);
   }
 
   @Override

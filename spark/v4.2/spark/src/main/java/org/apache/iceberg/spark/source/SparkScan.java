@@ -157,6 +157,10 @@ abstract class SparkScan implements Scan, SupportsReportStatistics {
     return projection;
   }
 
+  Map<String, String> parquetReadProperties() {
+    return readConf.parquetReadProperties();
+  }
+
   protected List<Expression> filters() {
     return filters;
   }

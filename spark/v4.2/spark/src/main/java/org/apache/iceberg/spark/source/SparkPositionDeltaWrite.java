@@ -151,7 +151,10 @@ class SparkPositionDeltaWrite extends BaseSparkWrite
     this.extraSnapshotMetadata = writeConf.extraSnapshotMetadata();
     this.writeRequirements = writeConf.positionDeltaRequirements(command);
     this.sortOrderId = writeConf.outputSortOrderId(writeRequirements);
-    this.context = new Context(dataSchema, writeConf, info, writeRequirements);
+    Map<String, String> parquetReadProperties =
+        scan != null ? scan.parquetReadProperties() : Map.of();
+    this.context =
+        new Context(dataSchema, writeConf, info, writeRequirements, parquetReadProperties);
     this.writeProperties = writeConf.writeProperties();
 
     if (this.table instanceof BaseTable) {
@@ -548,7 +551,7 @@ class SparkPositionDeltaWrite extends BaseSparkWrite
         OutputFileFactory files,
         Context context) {
       Function<CharSequence, PositionDeleteIndex> previousDeleteLoader =
-          PreviousDeleteLoader.create(table, rewritableDeletes);
+          PreviousDeleteLoader.create(table, rewritableDeletes, context.parquetReadProperties());
       FileIO io = table.io();
       boolean inputOrdered = context.inputOrdered();
       long targetFileSize = context.targetDeleteFileSize();
@@ -570,13 +573,21 @@ class SparkPositionDeltaWrite extends BaseSparkWrite
     private final Map<String, DeleteFileSet> deleteFiles;
     private final DeleteLoader deleteLoader;
 
-    private PreviousDeleteLoader(Table table, Map<String, DeleteFileSet> deleteFiles) {
+    private PreviousDeleteLoader(
+        Table table,
+        Map<String, DeleteFileSet> deleteFiles,
+        Map<String, String> parquetReadProperties) {
       this.deleteFiles = deleteFiles;
       this.deleteLoader =
           new BaseDeleteLoader(
               deleteFile ->
                   EncryptingFileIO.combine(table.io(), table.encryption())
-                      .newInputFile(deleteFile));
+                      .newInputFile(deleteFile)) {
+            @Override
+            protected Map<String, String> readProperties(FileFormat format) {
+              return format == FileFormat.PARQUET ? parquetReadProperties : Map.of();
+            }
+          };
     }
 
     @Override
@@ -590,12 +601,14 @@ class SparkPositionDeltaWrite extends BaseSparkWrite
     }
 
     public static Function<CharSequence, PositionDeleteIndex> create(
-        Table table, Map<String, DeleteFileSet> deleteFiles) {
+        Table table,
+        Map<String, DeleteFileSet> deleteFiles,
+        Map<String, String> parquetReadProperties) {
       if (deleteFiles == null) {
         return path -> null;
       }
 
-      return new PreviousDeleteLoader(table, deleteFiles);
+      return new PreviousDeleteLoader(table, deleteFiles, parquetReadProperties);
     }
   }
 
@@ -879,12 +892,14 @@ class SparkPositionDeltaWrite extends BaseSparkWrite
     private final String queryId;
     private final boolean useFanoutWriter;
     private final boolean inputOrdered;
+    private final Map<String, String> parquetReadProperties;
 
     Context(
         Schema dataSchema,
         SparkWriteConf writeConf,
         LogicalWriteInfo info,
-        SparkWriteRequirements writeRequirements) {
+        SparkWriteRequirements writeRequirements,
+        Map<String, String> parquetReadProperties) {
       this.dataSchema = dataSchema;
       this.dataSparkType = info.schema();
       if (dataSchema != null && dataSchema.findField(MetadataColumns.ROW_ID.fieldId()) != null) {
@@ -904,6 +919,7 @@ class SparkPositionDeltaWrite extends BaseSparkWrite
       this.queryId = info.queryId();
       this.useFanoutWriter = writeConf.useFanoutWriter(writeRequirements);
       this.inputOrdered = writeRequirements.hasOrdering();
+      this.parquetReadProperties = parquetReadProperties;
     }
 
     Schema dataSchema() {
@@ -944,6 +960,10 @@ class SparkPositionDeltaWrite extends BaseSparkWrite
 
     boolean inputOrdered() {
       return inputOrdered;
+    }
+
+    Map<String, String> parquetReadProperties() {
+      return parquetReadProperties;
     }
 
     boolean useDVs() {

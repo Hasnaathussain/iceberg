@@ -57,7 +57,8 @@ class BatchDataReader extends BaseBatchReader<FileScanTask>
         partition.isCaseSensitive(),
         parquetBatchReadConf,
         orcBatchReadConf,
-        partition.cacheDeleteFilesOnExecutors());
+        partition.cacheDeleteFilesOnExecutors(),
+        partition.parquetReadProperties());
   }
 
   BatchDataReader(
@@ -69,6 +70,28 @@ class BatchDataReader extends BaseBatchReader<FileScanTask>
       ParquetBatchReadConf parquetConf,
       OrcBatchReadConf orcConf,
       boolean cacheDeleteFilesOnExecutors) {
+    this(
+        table,
+        fileIO,
+        taskGroup,
+        expectedSchema,
+        caseSensitive,
+        parquetConf,
+        orcConf,
+        cacheDeleteFilesOnExecutors,
+        Map.of());
+  }
+
+  private BatchDataReader(
+      Table table,
+      FileIO fileIO,
+      ScanTaskGroup<FileScanTask> taskGroup,
+      Schema expectedSchema,
+      boolean caseSensitive,
+      ParquetBatchReadConf parquetConf,
+      OrcBatchReadConf orcConf,
+      boolean cacheDeleteFilesOnExecutors,
+      Map<String, String> parquetReadProperties) {
     super(
         table,
         fileIO,
@@ -77,7 +100,8 @@ class BatchDataReader extends BaseBatchReader<FileScanTask>
         caseSensitive,
         parquetConf,
         orcConf,
-        cacheDeleteFilesOnExecutors);
+        cacheDeleteFilesOnExecutors,
+        parquetReadProperties);
 
     numSplits = taskGroup.tasks().size();
     LOG.debug("Reading {} file split(s) for table {}", numSplits, table.name());

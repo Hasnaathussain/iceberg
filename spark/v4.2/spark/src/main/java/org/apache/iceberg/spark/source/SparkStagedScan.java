@@ -79,7 +79,8 @@ class SparkStagedScan extends SparkScan {
         readSchema(),
         splitSize,
         splitLookback,
-        openFileCost);
+        openFileCost,
+        parquetReadProperties());
   }
 
   @Override

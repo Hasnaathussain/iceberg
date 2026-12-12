@@ -85,8 +85,8 @@ public class SparkScanBuilder extends BaseSparkScanBuilder
         table.schema(),
         table.currentSnapshot(),
         null /* no branch */,
-        null /* no time travel */,
-        options);
+        options,
+        null /* no catalog */);
   }
 
   SparkScanBuilder(
@@ -95,8 +95,9 @@ public class SparkScanBuilder extends BaseSparkScanBuilder
       Schema schema,
       Snapshot snapshot,
       String branch,
-      CaseInsensitiveStringMap options) {
-    this(spark, table, schema, snapshot, branch, null /* no time travel */, options);
+      CaseInsensitiveStringMap options,
+      String catalogName) {
+    this(spark, table, schema, snapshot, branch, null /* no time travel */, options, catalogName);
   }
 
   SparkScanBuilder(
@@ -106,8 +107,9 @@ public class SparkScanBuilder extends BaseSparkScanBuilder
       Snapshot snapshot,
       String branch,
       TimeTravel timeTravel,
-      CaseInsensitiveStringMap options) {
-    super(spark, table, schema, options);
+      CaseInsensitiveStringMap options,
+      String catalogName) {
+    super(spark, table, schema, options, catalogName);
     this.snapshot = snapshot;
     this.branch = branch;
     this.timeTravel = timeTravel;

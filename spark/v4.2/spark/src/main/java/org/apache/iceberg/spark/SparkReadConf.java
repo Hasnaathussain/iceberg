@@ -20,6 +20,8 @@ package org.apache.iceberg.spark;
 
 import static org.apache.iceberg.PlanningMode.LOCAL;
 
+import java.util.Map;
+import org.apache.hadoop.conf.Configuration;
 import org.apache.iceberg.PlanningMode;
 import org.apache.iceberg.SupportsDistributedScanPlanning;
 import org.apache.iceberg.Table;
@@ -27,6 +29,7 @@ import org.apache.iceberg.TableProperties;
 import org.apache.iceberg.hadoop.Util;
 import org.apache.iceberg.relocated.com.google.common.base.Preconditions;
 import org.apache.iceberg.util.Pair;
+import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.apache.spark.SparkConf;
 import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.util.CaseInsensitiveStringMap;
@@ -58,15 +61,22 @@ public class SparkReadConf {
   private final SparkSession spark;
   private final Table table;
   private final SparkConfParser confParser;
+  private final Map<String, String> parquetReadProperties;
 
   public SparkReadConf(SparkSession spark, Table table) {
     this(spark, table, CaseInsensitiveStringMap.empty());
   }
 
   public SparkReadConf(SparkSession spark, Table table, CaseInsensitiveStringMap options) {
+    this(spark, table, options, null);
+  }
+
+  public SparkReadConf(
+      SparkSession spark, Table table, CaseInsensitiveStringMap options, String catalogName) {
     this.spark = spark;
     this.table = table;
     this.confParser = new SparkConfParser(spark, table, options);
+    this.parquetReadProperties = resolveParquetReadProperties(catalogName);
   }
 
   public boolean caseSensitive() {
@@ -105,6 +115,24 @@ public class SparkReadConf {
         .option(SparkReadOptions.STREAMING_SKIP_OVERWRITE_SNAPSHOTS)
         .defaultValue(SparkReadOptions.STREAMING_SKIP_OVERWRITE_SNAPSHOTS_DEFAULT)
         .parse();
+  }
+
+  public Map<String, String> parquetReadProperties() {
+    return parquetReadProperties;
+  }
+
+  private Map<String, String> resolveParquetReadProperties(String catalogName) {
+    String key = ParquetInputFormat.HADOOP_VECTORED_IO_ENABLED;
+    String vectoredIo = confParser.stringConf().option(key).parseOptional();
+    if (vectoredIo == null) {
+      Configuration conf =
+          catalogName == null
+              ? spark.sessionState().newHadoopConf()
+              : SparkUtil.hadoopConfCatalogOverrides(spark, catalogName);
+      vectoredIo = conf.getTrimmed(key);
+    }
+
+    return vectoredIo != null ? Map.of(key, vectoredIo) : Map.of();
   }
 
   public boolean parquetVectorizationEnabled() {

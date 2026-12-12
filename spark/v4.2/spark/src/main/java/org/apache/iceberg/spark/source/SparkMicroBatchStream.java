@@ -19,6 +19,7 @@
 package org.apache.iceberg.spark.source;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import org.apache.iceberg.CombinedScanTask;
 import org.apache.iceberg.FileScanTask;
@@ -148,6 +149,7 @@ public class SparkMicroBatchStream implements MicroBatchStream, SupportsTriggerA
         Lists.newArrayList(
             TableScanUtil.planTasks(splitTasks, splitSize, splitLookback, splitOpenFileCost));
     String[][] locations = computePreferredLocations(combinedScanTasks);
+    Map<String, String> parquetReadProperties = readConf.parquetReadProperties();
 
     InputPartition[] partitions = new InputPartition[combinedScanTasks.size()];
 
@@ -161,7 +163,8 @@ public class SparkMicroBatchStream implements MicroBatchStream, SupportsTriggerA
               projection,
               caseSensitive,
               locations != null ? locations[index] : SparkPlanningUtil.NO_LOCATION_PREFERENCE,
-              cacheDeleteFilesOnExecutors);
+              cacheDeleteFilesOnExecutors,
+              parquetReadProperties);
     }
 
     return partitions;

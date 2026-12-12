@@ -156,7 +156,13 @@ class SparkChangelogScan implements Scan, SupportsReportStatistics {
 
   private ScanIdentity identity() {
     return new ScanIdentity.Changelog(
-        table.name(), table.uuid(), readSchema(), filtersDesc(), startSnapshotId, endSnapshotId);
+        table.name(),
+        table.uuid(),
+        readSchema(),
+        filtersDesc(),
+        startSnapshotId,
+        endSnapshotId,
+        readConf.parquetReadProperties());
   }
 
   private String filtersDesc() {

@@ -50,7 +50,8 @@ class ChangelogRowReader extends BaseRowReader<ChangelogScanTask>
         partition.taskGroup(),
         partition.projection(),
         partition.isCaseSensitive(),
-        partition.cacheDeleteFilesOnExecutors());
+        partition.cacheDeleteFilesOnExecutors(),
+        partition.parquetReadProperties());
   }
 
   ChangelogRowReader(
@@ -60,13 +61,32 @@ class ChangelogRowReader extends BaseRowReader<ChangelogScanTask>
       Schema expectedSchema,
       boolean caseSensitive,
       boolean cacheDeleteFilesOnExecutors) {
+    this(
+        table,
+        fileIO,
+        taskGroup,
+        expectedSchema,
+        caseSensitive,
+        cacheDeleteFilesOnExecutors,
+        Map.of());
+  }
+
+  private ChangelogRowReader(
+      Table table,
+      FileIO fileIO,
+      ScanTaskGroup<ChangelogScanTask> taskGroup,
+      Schema expectedSchema,
+      boolean caseSensitive,
+      boolean cacheDeleteFilesOnExecutors,
+      Map<String, String> parquetReadProperties) {
     super(
         table,
         fileIO,
         taskGroup,
         ChangelogUtil.dropChangelogMetadata(expectedSchema),
         caseSensitive,
-        cacheDeleteFilesOnExecutors);
+        cacheDeleteFilesOnExecutors,
+        parquetReadProperties);
   }
 
   @Override

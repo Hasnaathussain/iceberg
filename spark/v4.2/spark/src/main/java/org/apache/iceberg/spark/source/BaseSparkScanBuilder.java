@@ -80,10 +80,19 @@ abstract class BaseSparkScanBuilder implements ScanBuilder {
 
   protected BaseSparkScanBuilder(
       SparkSession spark, Table table, Schema schema, CaseInsensitiveStringMap options) {
+    this(spark, table, schema, options, null);
+  }
+
+  protected BaseSparkScanBuilder(
+      SparkSession spark,
+      Table table,
+      Schema schema,
+      CaseInsensitiveStringMap options,
+      String catalogName) {
     this.spark = spark;
     this.table = table;
     this.schema = schema;
-    this.readConf = new SparkReadConf(spark, table, options);
+    this.readConf = new SparkReadConf(spark, table, options, catalogName);
     this.caseSensitive = readConf.caseSensitive();
     this.projection = schema;
   }
