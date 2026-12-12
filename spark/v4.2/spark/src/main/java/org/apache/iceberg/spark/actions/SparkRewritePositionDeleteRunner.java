@@ -23,6 +23,7 @@ import static org.apache.spark.sql.functions.col;
 import static org.apache.spark.sql.functions.lit;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -46,6 +47,7 @@ import org.apache.iceberg.spark.SparkValueConverter;
 import org.apache.iceberg.spark.SparkWriteOptions;
 import org.apache.iceberg.types.Type;
 import org.apache.iceberg.types.Types;
+import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.apache.spark.sql.Column;
 import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
@@ -63,6 +65,7 @@ class SparkRewritePositionDeleteRunner
   private final ScanTaskSetManager taskSetManager = ScanTaskSetManager.get();
   private final PositionDeletesRewriteCoordinator coordinator =
       PositionDeletesRewriteCoordinator.get();
+  private Map<String, String> readOptions = Map.of();
 
   SparkRewritePositionDeleteRunner(SparkSession spark, Table table) {
     // Disable Adaptive Query Execution as this may change the output partitioning of our write
@@ -73,6 +76,18 @@ class SparkRewritePositionDeleteRunner
   @Override
   public String description() {
     return "BIN-PACK";
+  }
+
+  @Override
+  public Set<String> validOptions() {
+    return Set.of(ParquetInputFormat.HADOOP_VECTORED_IO_ENABLED);
+  }
+
+  @Override
+  public void init(Map<String, String> options) {
+    String key = ParquetInputFormat.HADOOP_VECTORED_IO_ENABLED;
+    String vectoredIo = options.get(key);
+    this.readOptions = vectoredIo != null ? Map.of(key, vectoredIo) : Map.of();
   }
 
   @Override
@@ -105,6 +120,7 @@ class SparkRewritePositionDeleteRunner
         spark()
             .read()
             .format("iceberg")
+            .options(readOptions)
             .option(SparkReadOptions.SPLIT_SIZE, group.inputSplitSize())
             .option(SparkReadOptions.FILE_OPEN_COST, "0")
             .load(groupId);

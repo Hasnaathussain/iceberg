@@ -24,6 +24,8 @@ import org.apache.iceberg.Table;
 import org.apache.iceberg.actions.RewritePositionDeleteFiles;
 import org.apache.iceberg.expressions.Expression;
 import org.apache.iceberg.relocated.com.google.common.collect.ImmutableMap;
+import org.apache.iceberg.spark.SparkUtil;
+import org.apache.parquet.hadoop.ParquetInputFormat;
 import org.apache.spark.sql.catalyst.InternalRow;
 import org.apache.spark.sql.connector.catalog.Identifier;
 import org.apache.spark.sql.connector.catalog.TableCatalog;
@@ -94,12 +96,21 @@ public class RewritePositionDeleteFilesProcedure extends BaseProcedure {
     Identifier tableIdent = input.ident(TABLE_PARAM);
     Map<String, String> options = input.asStringMap(OPTIONS_PARAM, ImmutableMap.of());
     String where = input.asString(WHERE_PARAM, null);
+    String vectoredIoOption = ParquetInputFormat.HADOOP_VECTORED_IO_ENABLED;
+    String vectoredIo =
+        options.containsKey(vectoredIoOption)
+            ? null
+            : SparkUtil.hadoopConfCatalogOverrides(spark(), tableCatalog().name())
+                .getTrimmed(vectoredIoOption);
 
     return modifyIcebergTable(
         tableIdent,
         table -> {
-          RewritePositionDeleteFiles action =
-              actions().rewritePositionDeletes(table).options(options);
+          RewritePositionDeleteFiles action = actions().rewritePositionDeletes(table);
+          if (vectoredIo != null) {
+            action = action.option(vectoredIoOption, vectoredIo);
+          }
+          action = action.options(options);
 
           if (where != null) {
             Expression whereExpression = filterExpression(tableIdent, where);

@@ -74,6 +74,7 @@ import org.apache.spark.sql.util.CaseInsensitiveStringMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TestVectoredIoConfigurationLocal {
@@ -276,6 +277,59 @@ class TestVectoredIoConfigurationLocal {
     }
   }
 
+  @ParameterizedTest(name = "catalog setting = {0}, option = {1}")
+  @CsvSource({"false, ", "true, ", "true, false", "false, true"})
+  void rewritePositionDeletesProcedureUsesCatalogConfiguration(
+      boolean catalogSetting, Boolean readOption, @TempDir Path temp) throws Exception {
+    SparkSession spark = newSparkSession(temp, !catalogSetting);
+    try {
+      String tableName = writeTable(spark);
+      Table table = Spark3Util.loadIcebergTable(spark, tableName);
+      Row data = spark.sql("SELECT _file, _pos FROM " + tableName + " WHERE id = 3").first();
+      DeleteFile previous = appendPositionDelete(table, data);
+      String catalog = catalogSetting ? ENABLED_CATALOG : DISABLED_CATALOG;
+      String alias = catalog + TABLE;
+      spark.catalog().refreshTable(alias);
+
+      TRACKED_SUFFIX.set(DELETE_FILE_NAME);
+      VECTORED_CALLS.set(0);
+      String options = "'rewrite-all', 'true'";
+      if (readOption != null) {
+        options += ", '" + VECTORED_IO + "', '" + readOption + "'";
+      }
+
+      Row rewritten =
+          spark
+              .sql(
+                  "CALL "
+                      + catalog
+                      + ".system.rewrite_position_delete_files("
+                      + "table => 'db.rows', options => map("
+                      + options
+                      + "))")
+              .first();
+      int previousDeleteReads = VECTORED_CALLS.get();
+
+      assertThat(rewritten.getInt(0)).as("rewritten delete files").isEqualTo(1);
+      assertThat(rewritten.getInt(1)).as("added delete files").isEqualTo(1);
+      List<Row> files =
+          spark.sql("SELECT file_path FROM " + alias + ".delete_files").collectAsList();
+      assertThat(files).hasSize(1);
+      assertThat(files.get(0).getString(0)).isNotEqualTo(previous.location());
+      assertThat(spark.sql("SELECT id FROM " + alias).collectAsList())
+          .containsExactlyInAnyOrder(RowFactory.create(1), RowFactory.create(2));
+      boolean enabled = readOption != null ? readOption : catalogSetting;
+      if (enabled) {
+        assertThat(previousDeleteReads).as("vectored reads during rewrite procedure").isPositive();
+      } else {
+        assertThat(previousDeleteReads).as("vectored reads during rewrite procedure").isZero();
+      }
+    } finally {
+      TRACKED_SUFFIX.set(null);
+      spark.stop();
+    }
+  }
+
   private static DeleteFile appendPositionDelete(Table table, Row data) throws IOException {
     String deletePath = table.location() + "/data/" + DELETE_FILE_NAME;
     PositionDeleteWriter<Void> writer =
@@ -352,6 +406,10 @@ class TestVectoredIoConfigurationLocal {
   }
 
   private static SparkSession newSparkSession(Path warehouse) {
+    return newSparkSession(warehouse, false);
+  }
+
+  private static SparkSession newSparkSession(Path warehouse, boolean vectoredIo) {
     SparkSession.Builder builder =
         SparkSession.builder()
             .master("local[1]")
@@ -359,7 +417,7 @@ class TestVectoredIoConfigurationLocal {
             .config("spark.ui.enabled", "false")
             .config("spark.driver.host", "127.0.0.1")
             .config("spark.driver.bindAddress", "127.0.0.1")
-            .config("spark.hadoop." + VECTORED_IO, "false")
+            .config("spark.hadoop." + VECTORED_IO, Boolean.toString(vectoredIo))
             .config("spark.sql.shuffle.partitions", "1");
     configureCatalog(builder, ENABLED_CATALOG, warehouse, true);
     configureCatalog(builder, DISABLED_CATALOG, warehouse, false);

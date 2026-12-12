@@ -553,6 +553,9 @@ Iceberg can rewrite position delete files, which serves two purposes:
 
 Dangling records are filtered from position delete files selected for rewriting.
 
+In Spark 4.2, set `parquet.hadoop.vectored.io.enabled` in `options` to override vectored reads of Parquet delete files.
+When the option is absent, the procedure uses the table catalog's Hadoop setting, then Spark's Hadoop setting.
+
 #### Options
 
 | Name | Default Value | Description |
